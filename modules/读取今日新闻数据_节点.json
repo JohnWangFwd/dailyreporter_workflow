@@ -1,0 +1,36 @@
+{
+  "parameters": {
+    "tableLink": {
+      "__rl": true,
+      "value": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/QnsAGUmwec/skKQTbWFRc/-fNKBbVOG4c1Rf?tb=dstEHfRkCqaPDsZq2y_viw3XiEd6ezc2&type=dst",
+      "mode": "url"
+    },
+    "searchType": "filter",
+    "filterType": "or",
+    "orFilterOptions": {
+      "condition": [
+        {
+          "field": "DateTime-write_date",
+          "operator": "gte",
+          "valueDateTime": "={{ new Date(Date.now() + (8 - new Date().getTimezoneOffset()/60) * 3600000).toISOString().slice(0,10) }}"
+        }
+      ]
+    }
+  },
+  "type": "CUSTOM.searchTable",
+  "typeVersion": 2.1,
+  "position": [
+    11680,
+    2700
+  ],
+  "id": "node-read-today-news",
+  "name": "读取今日新闻数据",
+  "credentials": {
+    "infoflowApi": {
+      "id": "rWHfXEG7KRV0Cjt9",
+      "name": "大模型日报看板"
+    }
+  },
+  "executeOnce": true,
+  "onError": "continueRegularOutput"
+}

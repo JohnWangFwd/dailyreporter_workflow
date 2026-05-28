@@ -1,0 +1,42 @@
+# macOS / iCloud metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+
+# Local assistant/editor state
+.claude/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and caches
+*.log
+__pycache__/
+*.py[cod]
+node_modules/
+.venv/
+venv/
+
+# Local runtime data
+*.db
+*.sqlite
+*.sqlite3
+
+# Original duplicate exports kept in the project root.
+# The curated files live under workflows/, docs/, modules/, and examples/.
+/*.json
+/*.md
+/*.html
+/mm/
+
+!/README.md
+!/workflows/
+!/docs/
+!/modules/
+!/examples/

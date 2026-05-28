@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);\n\nreturn [\n  {\n    json: {\n      title: \"OpenAI发布GPT-5，支持实时多模态推理\",\n      recap: \"OpenAI正式发布GPT-5，新增实时视频流理解能力，延迟低至200ms。在MMMU-Pro基准测试中得分88.3，API定价为$0.015/1K tokens（输入）。\",\n      section: \"二、产品/技术动态\",\n      source: \"OpenAI Blog\",\n      date: today + \"T10:00:00+08:00\",\n      link: \"https://openai.com/blog/gpt5\",\n      dedup_key: \"OpenAI发布GPT-5\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"阿里云发布Qwen3系列开源模型\",\n      recap: \"阿里云正式发布Qwen3系列，包含7B、32B、72B三个版本并全部开源。72B版本在MMLU等主流基准上超越LLaMA 3.1 70B，支持128K上下文窗口。\",\n      section: \"二、产品/技术动态\",\n      source: \"阿里云官方\",\n      date: today + \"T09:30:00+08:00\",\n      link: \"https://qwenlm.github.io/blog/qwen3\",\n      dedup_key: \"阿里云Qwen3开源\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"Sam Altman：下一代AI将具备长期记忆与自主规划能力\",\n      recap: \"Sam Altman在X平台发文指出，下一代AI系统将能够维护跨会话的长期记忆并具备主动制定多步骤计划的能力，强调安全对齐工作需同步推进。\",\n      section: \"一、权威观点/报告\",\n      source: \"Sam Altman (X)\",\n      date: today + \"T08:00:00+08:00\",\n      link: \"https://x.com/sama/status/example\",\n      dedup_key: \"Altman谈AI长期记忆\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"月之暗面完成B轮5亿美元融资，估值达35亿美元\",\n      recap: \"Moonshot AI完成B轮融资5亿美元，高瓴资本领投，红杉中国、美团跟投。资金将用于Kimi模型能力提升及海外市场扩张。\",\n      section: \"三、资本市场动态及企业战略布局\",\n      source: \"36氪\",\n      date: today + \"T11:00:00+08:00\",\n      link: \"https://36kr.com/p/example\",\n      dedup_key: \"月之暗面B轮融资\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"百度智能云举办AI产业峰会，发布行业AI解决方案\",\n      recap: \"百度智能云在北京举办AI产业峰会2026，发布面向金融、医疗、制造业的垂直行业AI解决方案套件，并与超过50家企业达成战略合作。\",\n      section: \"四、品牌与市场动作\",\n      source: \"百度智能云\",\n      date: today + \"T14:00:00+08:00\",\n      link: \"https://cloud.baidu.com/summit2026\",\n      dedup_key: \"百度AI产业峰会\",\n      write_date: today\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 400],
+      "id": "test-mock-data-node",
+      "name": "模拟数据_今日新闻"
+    }
+  ],
+  "connections": {}
+}

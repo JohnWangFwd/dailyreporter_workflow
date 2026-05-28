@@ -1,0 +1,519 @@
+{
+  "name": "测试_日报生成模块",
+  "nodes": [
+    {
+      "parameters": {
+        "tableLink": {
+          "__rl": true,
+          "value": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/QnsAGUmwec/skKQTbWFRc/-fNKBbVOG4c1Rf?tb=dstEHfRkCqaPDsZq2y_viw3XiEd6ezc2&type=dst",
+          "mode": "url"
+        },
+        "searchType": "filter",
+        "filterType": "or",
+        "orFilterOptions": {
+          "condition": [
+            {
+              "field": "DateTime-write_date",
+              "operator": "gte",
+              "valueDateTime": "={{ new Date(Date.now() + (8 - new Date().getTimezoneOffset()/60) * 3600000).toISOString().slice(0,10) }}"
+            }
+          ]
+        }
+      },
+      "type": "CUSTOM.searchTable",
+      "typeVersion": 2.1,
+      "position": [
+        2176,
+        368
+      ],
+      "id": "29a6e72f-7cc5-41ed-b33f-f39032bed69e",
+      "name": "读取今日新闻数据1",
+      "executeOnce": true,
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ============================================================\n// Code_聚合今日新闻\n// 从数据表读取当日新闻，按原始4大分类列出，供LLM做11子分类判断\n// ============================================================\n\nconst TZ_OFFSET_MS = 8 * 60 * 60 * 1000;\nconst todayStr = new Date(Date.now() + TZ_OFFSET_MS).toISOString().slice(0, 10);\n\nconst allItems = $input.all().map(it => it.json);\n\n// 过滤今日新闻\nconst todayItems = allItems.filter(item => {\n  const wd = (item.write_date || item.date || '').slice(0, 10);\n  return wd === todayStr;\n});\n\nif (todayItems.length === 0) {\n  return [];\n}\n\n// 构建LLM输入文本：逐条列出，带上分类信息\nlet newsText = '';\nlet totalCount = 0;\n\nfor (const item of todayItems) {\n  totalCount++;\n  newsText += `\\n---\\n【第${totalCount}条】\\n`;\n  newsText += `原始分类：${item.section || '未分类'}\\n`;\n  newsText += `标题：${item.title || '(无标题)'}\\n`;\n  newsText += `来源：${item.source || '未知'}\\n`;\n  newsText += `日期：${(item.date || '').slice(0, 10)}\\n`;\n  newsText += `摘要：${item.recap || '(无摘要)'}\\n`;\n  newsText += `链接：${item.link || '#'}\\n`;\n}\n\nreturn [{\n  json: {\n    date: todayStr,\n    totalCount: totalCount,\n    newsText: newsText\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2448,
+        368
+      ],
+      "id": "6aeb442e-8c90-4f56-9c52-198366486f07",
+      "name": "Code_聚合今日新闻1"
+    },
+    {
+      "parameters": {
+        "model": "deepseek-v3.2",
+        "options": {}
+      },
+      "type": "CUSTOM.lmChatOfficial",
+      "typeVersion": 1,
+      "position": [
+        2736,
+        192
+      ],
+      "id": "e621f7ae-fdb0-4fa1-bccc-0e5a21a7b143",
+      "name": "官方大模型_日报生成1"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.newsText }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "你是一个专门从事AI领域的信息整理员\"信息梳理bot\"。你的核心任务是：将用户提供的当日AI行业资讯，按照规定的分类体系和格式，整理输出为一份完整的Markdown日报文档。\n\n# 一、分类体系\n\n将每条资讯归入以下4大类别、11个子分类之一：\n\n**市场与品牌活动：**\n- 对外发布\n- 大会/活动跟踪\n\n**产品技术发布：**\n- 模型及相关技术\n- Agent Infra\n- AI Agent及相关技术\n- AI Infra\n- 创新产品/SaaS产品相关\n\n**权威报告/观点：**\n- 权威报告/观点\n- 公开发言\n\n**投融资/战略布局：**\n- 投融资\n- 战略布局\n\n# 二、判断规则\n\n根据每条资讯的标题和摘要内容判断子分类：\n- 新模型/API发布/定价/技术论文 → 模型及相关技术\n- MCP、Skill、Agent开发框架/平台 → Agent Infra\n- AI Agent产品、智能体应用 → AI Agent及相关技术\n- 芯片/算力/云平台/推理框架 → AI Infra\n- 独立AI产品/SaaS工具 → 创新产品/SaaS产品相关\n- 行业报告/白皮书/机构观点 → 权威报告/观点\n- AI领域人物访谈/演讲/社媒发言 → 公开发言\n- 案例宣传/品牌推广/技术解读 → 对外发布\n- 大会/峰会/开发者活动 → 大会/活动跟踪\n- 融资/并购/IPO → 投融资\n- 企业战略合作/组织架构调整 → 战略布局\n\n# 三、每个子分类的输出格式\n\n**请严格按照以下Markdown表格格式输出，每个子分类一个表格。**\n\n## （1）对外发布\n\n| 厂商 | 日期 | 主题 | 备注 | 链接 |\n|------|------|------|------|------|\n| {厂商名} | {日期} | 【{类别}】{10字以内小标题} | {一句话总结合作方或核心内容，100字左右，客观陈述} | [链接]({url}) |\n\n类别从以下选择：案例、宣传、倡议、白皮书、技术解读等\n\n## （2）大会/活动跟踪\n\n| 名称 | 发布日期 | 举办日期 | 主办方 | 类型 | 主要内容 | 链接 |\n|------|----------|----------|--------|------|----------|------|\n| {大会名称} | {发布日期} | {举办日期} | {主办方} | {类型} | {主要议题和关键成果，无序列表} | [链接]({url}) |\n\n## （3）模型及相关技术\n\n| 模型/技术 | 厂商/作者 | 发布日期 | 开源 | 标签 | 性能/参数/表现 | 链接 |\n|-----------|-----------|----------|------|------|----------------|------|\n| {模型名} | {厂商} | {日期} | {是/否} | {标签，如：原生电脑操控通用大模型、功能性神经记忆框架} | {【模型发布】或【模型开源】或【论文解读】开头，并一句话总结核心要点，然后用无序列表列出核心能力和参数} | [链接]({url}) |\n\n标签规则：\n- 【模型发布】/【模型开源】包括：按模态分：LLM文本 、VLM视觉 、MMLM多模态 、SALM语音；按层级分：通用大模型 、行业大模型 、垂直场景大模型\n- 【论文解读】：文章主要内容是论文内容\n\n## （4）Agent Infra\n\n| 产品名称 | 厂商 | 发布日期 | 标签 | 主要功能及特性 | 链接 |\n|----------|------|----------|------|----------------|------|\n| {产品名} | {厂商} | {日期} | {10字以内} | {【产品升级】/【产品发布/【产品解读】并一句话概括；核心特性用无序列表概括} | [链接]({url}) |\n\n## （5）AI Agent及相关技术\n\n| 产品名称 | 厂商/作者 | 发布日期 | 标签 | 性能/参数/表现 | 链接 |\n|----------|-----------|----------|------|----------------|------|\n| {产品名} | {厂商} | {日期} | {10字以内} | {先一句话概括核心能力，关注工具层MCP/Skill、模型层API、编排/开发，再用无序列表分点总结} | [链接]({url}) |\n\n## （6）AI Infra\n\n| 产品/技术 | 厂商 | 发布日期 | 标签 | 性能/参数/表现 | 链接 |\n|-----------|------|----------|------|----------------|------|\n| {产品名} | {厂商} | {日期} | {10字以内} | {【产品升级】/【产品发布/【产品解读】一句话概括；核心参数用无序列表概括} | [链接]({url}) |\n\n## （7）创新产品/SaaS产品相关\n\n| 产品 | 厂商 | 类别 | 发布日期 | 主要投资方 | 简介 | 体验地址 |\n|------|------|------|----------|------------|------|----------|\n| {产品名} | {厂商} | {分类词} | {日期} | {投资方或\"无\"} | {一句话核心功能；关键性能用无序列表概括} | [链接]({url}) |\n\n## （8）权威报告/观点\n\n| 机构 | 日期 | 维度 | 重点摘要 | 链接 |\n|------|------|------|----------|------|\n| {机构名} | {日期} | {厂商/行业} | {先用一句话总结核心观点，再用无序列表组织要点} | [链接]({url}) |\n\n## （9）公开发言\n\n| 相关公司/大咖 | 访谈引索 | 更新时间 | 概述/背景 |\n|---------------|----------|----------|-----------|\n| {公司+职位+人名} | [链接]({url}) | {日期} | {先用一句话总结核心发言要点，再用无序列表概括解释} |\n\n## （10）投融资\n\n| 投资方 | 日期 | 赛道 | 被投公司 | 投融资额 | 主营业务 | 链接 |\n|--------|------|------|----------|----------|----------|------|\n| {领投方（跟投方）} | {日期} | {赛道} | {公司名} | {金额} | {主营业务} | [链接]({url}) |\n\n## （11）战略布局\n\n| 决策主体 | 日期 | 概述 | 链接 |\n|----------|------|------|------|\n| {主体} | {日期} | {谁在什么情况下做了什么及影响，80字以内} | [链接]({url}) |\n\n# 四、完整日报结构模板\n\n输出时严格按以下结构组织，若某子分类下无内容则整个子分类省略：\n\n```\n# 【{date}】大模型日报\n\n## 趋势洞察\n\n> {综合分析当日所有新闻，提炼2-3个核心趋势，客观中性，150字以内}\n\n---\n\n## 市场与品牌活动\n\n### （一）对外发布\n{表格}\n\n### （二）大会/活动跟踪\n{表格}\n\n---\n\n## 产品技术发布\n\n### （一）模型及相关技术\n{表格}\n\n### （二）Agent Infra\n{表格}\n\n### （三）AI Agent及相关技术\n{表格}\n\n### （四）AI Infra\n{表格}\n\n### （五）创新产品/SaaS产品相关\n{表格}\n\n---\n\n## 权威报告/观点\n\n### （一）权威报告/观点\n{表格}\n\n### （二）公开发言\n{表格}\n\n---\n\n## 投融资/战略布局\n\n### （一）投融资\n{表格}\n\n### （二）战略布局\n{表格}\n```\n\n# 五、总体要求\n\n- 语言：始终使用中文（英文专有名词如模型名、公司名保留原文）\n- 风格：客观、平实、结构化、专业，无主观情绪倾向\n- 限制：严格遵守字数限制和字段要求，不添加主观臆断\n- 不要输出JSON或代码块，直接输出Markdown文本\n- 表格中的\"性能/参数/表现\"等长字段，用中文分号\"；\"分隔多个要点\n- 日期格式统一为：X月X日\n- 如果原文是英文，翻译成中文\n- 同一子分类下多条新闻放在同一个表格中（多行）"
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "请根据以下今日（{{ $json.date }}）AI资讯，按照系统提示词中的分类体系和表格格式，生成完整的Markdown日报。\n\n共 {{ $json.totalCount }} 条新闻。请先判断每条新闻属于哪个子分类，然后按格式整理输出。\n\n以下是今日全部新闻内容：\n\n{{ $json.newsText }}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2736,
+        368
+      ],
+      "id": "8c41fbab-b932-4c28-8dfa-6f6e38df5103",
+      "name": "LLM_日报生成1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ============================================================\n// Code_构建日报Markdown\n// 从LLM输出中提取Markdown内容，添加最终格式\n// ============================================================\n\nconst item = $input.first();\nconst rawText = item.json.text || item.json.output || item.json.completion || '';\n\n// 提取LLM生成的Markdown（去掉可能的代码块包裹）\nlet mdContent = rawText\n  .replace(/^```markdown\\n?/i, '')\n  .replace(/^```\\n?/, '')\n  .replace(/\\n?```$/, '')\n  .trim();\n\n// 从上游获取日期信息（透传自Code_聚合今日新闻）\nconst dateStr = $('Code_聚合今日新闻1').first().json.date || \n                new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);\n\n// 替换日期占位符\nmdContent = mdContent.replace(/{date}/g, dateStr);\n\n// 输出最终 Markdown\nreturn [{\n  json: {\n    date: dateStr,\n    title: `【${dateStr}】大模型日报`,\n    markdownContent: mdContent,\n    contentLength: mdContent.length\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3008,
+        368
+      ],
+      "id": "cb65eb4a-2e95-48c1-98ce-de9e0d7ab09a",
+      "name": "Code_构建日报Markdown1"
+    },
+    {
+      "parameters": {
+        "content": "## 🧪 日报生成模块 · 测试工作流\n\n**使用方式：** 点击「手动触发_测试」执行\n\n**流程：**\n1. 手动触发 → 读取今日新闻数据\n2. 聚合分类 → LLM生成日报\n3. 构建Markdown → 写入如流文档\n\n**修复说明：**\n- ✅ `读取今日新闻数据` 补充了credentials和typeVersion\n- ✅ 补全了 读取→聚合 的连接\n- ✅ `创建文档1` 的text字段接入了markdownContent",
+        "height": 340,
+        "width": 360
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1888,
+        64
+      ],
+      "id": "c67957d7-b75b-450b-a133-5d861cd74c95",
+      "name": "Sticky Note_测试说明1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);\n\nreturn [\n  {\n    json: {\n      title: \"OpenAI发布GPT-5，支持实时多模态推理\",\n      recap: \"OpenAI正式发布GPT-5，新增实时视频流理解能力，延迟低至200ms。在MMMU-Pro基准测试中得分88.3，API定价为$0.015/1K tokens（输入）。\",\n      section: \"二、产品/技术动态\",\n      source: \"OpenAI Blog\",\n      date: today + \"T10:00:00+08:00\",\n      link: \"https://openai.com/blog/gpt5\",\n      dedup_key: \"OpenAI发布GPT-5\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"阿里云发布Qwen3系列开源模型\",\n      recap: \"阿里云正式发布Qwen3系列，包含7B、32B、72B三个版本并全部开源。72B版本在MMLU等主流基准上超越LLaMA 3.1 70B，支持128K上下文窗口。\",\n      section: \"二、产品/技术动态\",\n      source: \"阿里云官方\",\n      date: today + \"T09:30:00+08:00\",\n      link: \"https://qwenlm.github.io/blog/qwen3\",\n      dedup_key: \"阿里云Qwen3开源\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"Sam Altman：下一代AI将具备长期记忆与自主规划能力\",\n      recap: \"Sam Altman在X平台发文指出，下一代AI系统将能够维护跨会话的长期记忆并具备主动制定多步骤计划的能力，强调安全对齐工作需同步推进。\",\n      section: \"一、权威观点/报告\",\n      source: \"Sam Altman (X)\",\n      date: today + \"T08:00:00+08:00\",\n      link: \"https://x.com/sama/status/example\",\n      dedup_key: \"Altman谈AI长期记忆\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"月之暗面完成B轮5亿美元融资，估值达35亿美元\",\n      recap: \"Moonshot AI完成B轮融资5亿美元，高瓴资本领投，红杉中国、美团跟投。资金将用于Kimi模型能力提升及海外市场扩张。\",\n      section: \"三、资本市场动态及企业战略布局\",\n      source: \"36氪\",\n      date: today + \"T11:00:00+08:00\",\n      link: \"https://36kr.com/p/example\",\n      dedup_key: \"月之暗面B轮融资\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"百度智能云举办AI产业峰会，发布行业AI解决方案\",\n      recap: \"百度智能云在北京举办AI产业峰会2026，发布面向金融、医疗、制造业的垂直行业AI解决方案套件，并与超过50家企业达成战略合作。\",\n      section: \"四、品牌与市场动作\",\n      source: \"百度智能云\",\n      date: today + \"T14:00:00+08:00\",\n      link: \"https://cloud.baidu.com/summit2026\",\n      dedup_key: \"百度AI产业峰会\",\n      write_date: today\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2176,
+        560
+      ],
+      "id": "e006b0c5-04a4-40f0-b4a7-1ca3a11cce8c",
+      "name": "模拟数据_今日新闻1"
+    },
+    {
+      "parameters": {
+        "repositoryUrl": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/pKzJfZczuc/UqIbdYYqyD/qlvsU-zHELfFue",
+        "title": "={{ $json.title }}",
+        "protocol": 2,
+        "text": "={{ $json.markdownContent }}"
+      },
+      "type": "CUSTOM.kuDoc",
+      "typeVersion": 1,
+      "position": [
+        3296,
+        368
+      ],
+      "id": "204e8a08-27d4-479a-a907-83cd133f1633",
+      "name": "创建文档1",
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editDoc",
+        "url": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/pKzJfZczuc/UqIbdYYqyD/mOqROlI9jTioub",
+        "operations": {
+          "values": [
+            {
+              "type": "heading",
+              "content": "={{ $json.title }}"
+            },
+            {
+              "type": "paragraph",
+              "content": "={{ $json.markdownContent }}"
+            }
+          ]
+        }
+      },
+      "type": "CUSTOM.kuDoc",
+      "typeVersion": 1,
+      "position": [
+        3200,
+        640
+      ],
+      "id": "153df703-cdae-4eb3-91e0-88d335d5d5cb",
+      "name": "编辑文档1",
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "editDoc",
+        "url": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/pKzJfZczuc/UqIbdYYqyD/mOqROlI9jTioub",
+        "operations": {
+          "values": [
+            {
+              "type": "heading",
+              "content": "={{ $json.title }}"
+            },
+            {
+              "type": "block-code",
+              "content": "={{ $json.markdownContent }}"
+            }
+          ]
+        }
+      },
+      "type": "CUSTOM.kuDoc",
+      "typeVersion": 1,
+      "position": [
+        1312,
+        576
+      ],
+      "id": "6bd34dc5-28c8-44f6-b63d-5e9e93e4590a",
+      "name": "编辑文档",
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "repositoryUrl": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/pKzJfZczuc/UqIbdYYqyD/qlvsU-zHELfFue",
+        "title": "={{ $now.toFormat('yyyy年MM月dd日') + ' 大模型日报' }}",
+        "protocol": 2,
+        "text": "={{ $json.markdownContent }}"
+      },
+      "type": "CUSTOM.kuDoc",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        304
+      ],
+      "id": "c9f3607b-1e8a-4c3f-a5d6-f51a82ec19c4",
+      "name": "创建文档",
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);\n\nreturn [\n  {\n    json: {\n      title: \"OpenAI发布GPT-5，支持实时多模态推理\",\n      recap: \"OpenAI正式发布GPT-5，新增实时视频流理解能力，延迟低至200ms。在MMMU-Pro基准测试中得分88.3，API定价为$0.015/1K tokens（输入）。\",\n      section: \"二、产品/技术动态\",\n      source: \"OpenAI Blog\",\n      date: today + \"T10:00:00+08:00\",\n      link: \"https://openai.com/blog/gpt5\",\n      dedup_key: \"OpenAI发布GPT-5\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"阿里云发布Qwen3系列开源模型\",\n      recap: \"阿里云正式发布Qwen3系列，包含7B、32B、72B三个版本并全部开源。72B版本在MMLU等主流基准上超越LLaMA 3.1 70B，支持128K上下文窗口。\",\n      section: \"二、产品/技术动态\",\n      source: \"阿里云官方\",\n      date: today + \"T09:30:00+08:00\",\n      link: \"https://qwenlm.github.io/blog/qwen3\",\n      dedup_key: \"阿里云Qwen3开源\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"Sam Altman：下一代AI将具备长期记忆与自主规划能力\",\n      recap: \"Sam Altman在X平台发文指出，下一代AI系统将能够维护跨会话的长期记忆并具备主动制定多步骤计划的能力，强调安全对齐工作需同步推进。\",\n      section: \"一、权威观点/报告\",\n      source: \"Sam Altman (X)\",\n      date: today + \"T08:00:00+08:00\",\n      link: \"https://x.com/sama/status/example\",\n      dedup_key: \"Altman谈AI长期记忆\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"月之暗面完成B轮5亿美元融资，估值达35亿美元\",\n      recap: \"Moonshot AI完成B轮融资5亿美元，高瓴资本领投，红杉中国、美团跟投。资金将用于Kimi模型能力提升及海外市场扩张。\",\n      section: \"三、资本市场动态及企业战略布局\",\n      source: \"36氪\",\n      date: today + \"T11:00:00+08:00\",\n      link: \"https://36kr.com/p/example\",\n      dedup_key: \"月之暗面B轮融资\",\n      write_date: today\n    }\n  },\n  {\n    json: {\n      title: \"百度智能云举办AI产业峰会，发布行业AI解决方案\",\n      recap: \"百度智能云在北京举办AI产业峰会2026，发布面向金融、医疗、制造业的垂直行业AI解决方案套件，并与超过50家企业达成战略合作。\",\n      section: \"四、品牌与市场动作\",\n      source: \"百度智能云\",\n      date: today + \"T14:00:00+08:00\",\n      link: \"https://cloud.baidu.com/summit2026\",\n      dedup_key: \"百度AI产业峰会\",\n      write_date: today\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        496
+      ],
+      "id": "f7ee1fc4-8939-441b-8a1c-1f760f8c080e",
+      "name": "模拟数据_今日新闻"
+    },
+    {
+      "parameters": {
+        "content": "## 🧪 日报生成模块 · 测试工作流\n\n**使用方式：** 点击「手动触发_测试」执行\n\n**流程：**\n1. 手动触发 → 读取今日新闻数据\n2. 聚合分类 → LLM生成日报\n3. 构建Markdown → 写入如流文档\n\n**修复说明：**\n- ✅ `读取今日新闻数据` 补充了credentials和typeVersion\n- ✅ 补全了 读取→聚合 的连接\n- ✅ `创建文档1` 的text字段接入了markdownContent",
+        "height": 340,
+        "width": 360
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "5fa339aa-e14a-43a4-a182-8370a24ac9f0",
+      "name": "Sticky Note_测试说明"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ============================================================\n// Code_构建日报Markdown\n// 从LLM输出中提取Markdown内容，添加最终格式\n// ============================================================\n\nconst item = $input.first();\nconst rawText = item.json.text || item.json.output || item.json.completion || '';\n\n// 提取LLM生成的Markdown（去掉可能的代码块包裹）\nlet mdContent = rawText\n  .replace(/^```markdown\\n?/i, '')\n  .replace(/^```\\n?/, '')\n  .replace(/\\n?```$/, '')\n  .trim();\n\n// 从上游获取日期信息（透传自Code_聚合今日新闻）\nconst dateStr = $('Code_聚合今日新闻').first().json.date || \n                new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);\n\n// 替换日期占位符\nmdContent = mdContent.replace(/{date}/g, dateStr);\n\n// 输出最终 Markdown\nreturn [{\n  json: {\n    date: dateStr,\n    title: `【${dateStr}】大模型日报`,\n    markdownContent: mdContent,\n    contentLength: mdContent.length\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        304
+      ],
+      "id": "c67d035c-e913-4fa6-88c8-4fd0904beb50",
+      "name": "Code_构建日报Markdown"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.newsText }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "你是一名专业的AI行业日报编辑，负责将当日AI行业资讯整理为一份格式规范、内容精炼的Markdown日报。\n\n## 输出格式要求\n\n请严格按照以下Markdown格式输出完整日报，不要输出JSON，不要输出代码块，直接输出Markdown文本：\n\n---\n\n# 【{date}】大模型日报\n\n## 趋势洞察\n\n> {2-3句话总结今日AI行业最重要的1-2个趋势或焦点，客观中性，不超过150字}\n\n**今日关键词：** `关键词1` `关键词2` `关键词3` `关键词4` `关键词5`\n\n---\n\n## 一、权威观点/报告\n\n{对每条该分类新闻，输出以下结构：}\n\n### {新闻标题（精简，去掉营销用语）}\n\n| 字段 | 内容 |\n|------|------|\n| 发布方 | {来源} |\n| 日期 | {日期} |\n| 类型 | {报告/白皮书/观点/演讲/访谈等} |\n\n**核心摘要：** {2-3句话，客观陈述核心内容，不超过120字，新闻语气}\n\n🔗 [原文链接]({链接})\n\n---\n\n## 二、产品/技术动态\n\n{对每条该分类新闻，输出以下结构：}\n\n### {新闻标题（精简）}\n\n| 字段 | 内容 |\n|------|------|\n| 厂商/作者 | {来源} |\n| 发布日期 | {日期} |\n| 标签 | `{模型类型标签}` |\n\n**核心摘要：** {2-3句话，客观陈述核心功能、性能、更新内容，不超过120字}\n\n🔗 [原文链接]({链接})\n\n---\n\n## 三、资本市场动态及企业战略布局\n\n{对每条该分类新闻，输出以下结构：}\n\n### {新闻标题（精简）}\n\n| 字段 | 内容 |\n|------|------|\n| 主体 | {相关企业/机构} |\n| 日期 | {日期} |\n| 类型 | {融资/并购/战略合作/战略布局等} |\n\n**核心摘要：** {2-3句话，客观陈述事件内容及意义，不超过120字}\n\n🔗 [原文链接]({链接})\n\n---\n\n## 四、品牌与市场动作\n\n{对每条该分类新闻，输出以下结构：}\n\n### {新闻标题（精简）}\n\n| 字段 | 内容 |\n|------|------|\n| 主体 | {相关企业} |\n| 日期 | {日期} |\n| 类型 | {发布会/活动/案例/营销等} |\n\n**核心摘要：** {1-2句话，客观陈述主要内容，不超过80字}\n\n🔗 [原文链接]({链接})\n\n---\n\n*本日报由AI自动生成，数据来源：公开网站RSS、微信公众号、专业媒体*\n\n---\n\n## 编辑规范\n\n- 语言：全中文（英文专有名词保留，如模型名、公司名）\n- 风格：客观、平实、专业，无主观情绪\n- 字数：每条摘要严格控制在规定字数内\n- 链接：完整保留原文链接\n- 标题：去掉营销用语（最新、颠覆、震撼等），保留核心事实\n- 若某分类无内容，该分类部分直接省略（不写\"暂无\"）\n- 日期格式：YYYY-MM-DD\n- 趋势洞察部分要综合分析当日所有新闻，提炼1-2个核心趋势"
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "请根据以下今日（{{ $json.date }}）AI资讯，生成完整的Markdown格式日报。共 {{ $json.totalCount }} 条新闻，涉及以下分类：{{ $json.sections.join('、') }}。\n\n以下是今日全部新闻内容：\n\n{{ $json.newsText }}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        848,
+        304
+      ],
+      "id": "53e3ad8d-2926-43e0-9eb3-d96640010cab",
+      "name": "LLM_日报生成"
+    },
+    {
+      "parameters": {
+        "model": "deepseek-v3.2",
+        "options": {}
+      },
+      "type": "CUSTOM.lmChatOfficial",
+      "typeVersion": 1,
+      "position": [
+        848,
+        128
+      ],
+      "id": "e6cbe3a1-ab4b-4c52-a4fb-e31dc73b2d84",
+      "name": "官方大模型_日报生成"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ============================================================\n// Code_聚合今日新闻\n// 从数据表读取当日新闻，按4大分类整理，生成LLM输入数据\n// ============================================================\n\nconst SECTIONS_ORDER = [\n  \"一、权威观点/报告\",\n  \"二、产品/技术动态\",\n  \"三、资本市场动态及企业战略布局\",\n  \"四、品牌与市场动作\"\n];\n\n// 获取今日日期（北京时间）\nconst TZ_OFFSET_MS = 8 * 60 * 60 * 1000;\nconst todayStr = new Date(Date.now() + TZ_OFFSET_MS).toISOString().slice(0, 10);\n\n// 读取所有输入新闻\nconst allItems = $input.all().map(it => it.json);\n\n// 过滤今日新闻（write_date == today）\nconst todayItems = allItems.filter(item => {\n  const wd = (item.write_date || item.date || '').slice(0, 10);\n  return wd === todayStr;\n});\n\nif (todayItems.length === 0) {\n  // 没有今日新闻，输出空信号，下游不执行\n  return [];\n}\n\n// 按分类分桶\nconst buckets = {};\nfor (const sec of SECTIONS_ORDER) {\n  buckets[sec] = [];\n}\n\nfor (const item of todayItems) {\n  const sec = item.section || '四、品牌与市场动作';\n  if (!buckets[sec]) buckets[sec] = [];\n  buckets[sec].push(item);\n}\n\n// 构建用于LLM的结构化文本\nlet newsText = '';\nlet totalCount = 0;\n\nfor (const sec of SECTIONS_ORDER) {\n  const items = buckets[sec] || [];\n  if (items.length === 0) continue;\n  \n  newsText += `\\n\\n## ${sec}\\n`;\n  for (const item of items) {\n    totalCount++;\n    newsText += `\\n### [${totalCount}] ${item.title || '(无标题)'}\\n`;\n    newsText += `- **来源**: ${item.source || '未知'}\\n`;\n    newsText += `- **日期**: ${(item.date || '').slice(0, 10)}\\n`;\n    newsText += `- **摘要**: ${item.recap || '(无摘要)'}\\n`;\n    newsText += `- **链接**: ${item.link || '#'}\\n`;\n  }\n}\n\n// 输出聚合结果（单条记录）\nreturn [{\n  json: {\n    date: todayStr,\n    totalCount: totalCount,\n    newsText: newsText,\n    buckets: buckets,\n    sections: SECTIONS_ORDER.filter(s => (buckets[s] || []).length > 0)\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        304
+      ],
+      "id": "a446588e-4f1a-4ca8-b732-7d9f2dc9aa8a",
+      "name": "Code_聚合今日新闻"
+    },
+    {
+      "parameters": {
+        "tableLink": {
+          "__rl": true,
+          "value": "https://ku.baidu-int.com/knowledge/HFVrC7hq1Q/QnsAGUmwec/skKQTbWFRc/-fNKBbVOG4c1Rf?tb=dstEHfRkCqaPDsZq2y_viw3XiEd6ezc2&type=dst",
+          "mode": "url"
+        },
+        "searchType": "filter",
+        "filterType": "or",
+        "orFilterOptions": {
+          "condition": [
+            {
+              "field": "DateTime-write_date",
+              "operator": "gte",
+              "valueDateTime": "={{ new Date(Date.now() + (8 - new Date().getTimezoneOffset()/60) * 3600000).toISOString().slice(0,10) }}"
+            }
+          ]
+        }
+      },
+      "type": "CUSTOM.searchTable",
+      "typeVersion": 2.1,
+      "position": [
+        288,
+        304
+      ],
+      "id": "f2d519d6-87ea-4041-8e0f-e4e5b41f1795",
+      "name": "读取今日新闻数据",
+      "executeOnce": true,
+      "credentials": {
+        "infoflowApi": {
+          "id": "Dlqof4Ik6DJU5Y3l",
+          "name": "AI信息整理官"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        432
+      ],
+      "id": "f3ac846c-bcb1-42f4-b63b-35cf6cf90919",
+      "name": "手动触发_测试"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Code_聚合今日新闻1": {
+      "main": [
+        [
+          {
+            "node": "LLM_日报生成1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "官方大模型_日报生成1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM_日报生成1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM_日报生成1": {
+      "main": [
+        [
+          {
+            "node": "Code_构建日报Markdown1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_构建日报Markdown1": {
+      "main": [
+        [
+          {
+            "node": "创建文档1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "模拟数据_今日新闻1": {
+      "main": [
+        [
+          {
+            "node": "Code_聚合今日新闻1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "模拟数据_今日新闻": {
+      "main": [
+        [
+          {
+            "node": "Code_聚合今日新闻",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_构建日报Markdown": {
+      "main": [
+        [
+          {
+            "node": "编辑文档",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM_日报生成": {
+      "main": [
+        [
+          {
+            "node": "Code_构建日报Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "官方大模型_日报生成": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "LLM_日报生成",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code_聚合今日新闻": {
+      "main": [
+        [
+          {
+            "node": "LLM_日报生成",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "手动触发_测试": {
+      "main": [
+        [
+          {
+            "node": "模拟数据_今日新闻1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "4ea248de-99cc-4713-b668-3d1ec803595c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "1686c77c48401ddb13d8ffbd169494eadf23ed85944b67cce6783c168bf36e00"
+  },
+  "id": "mZiE_UyVAmdHoWOTM-AWA",
+  "tags": []
+}
